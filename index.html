@@ -133,7 +133,7 @@
 (function(){
   "use strict";
   var MODEL = "buildborderless/CommunityForensics-DeepfakeDet-ViT";
-  var LIB = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.5/dist/transformers.min.js";
+  var LIB = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.5";
 
   var $ = function(id){ return document.getElementById(id); };
   var drop=$("drop"), fileInput=$("file"), pickBtn=$("pick"), thumb=$("thumb"),
@@ -264,22 +264,30 @@
 
   /* ---------- known signatures ---------- */
   var AI_HINTS = [
-    "midjourney","dall-e","dall·e","dalle","stable diffusion","stable-diffusion","comfyui",
-    "automatic1111","a1111","invokeai","firefly","adobe firefly","imagen","gemini","grok",
-    "ideogram","flux","sdxl","leonardo.ai","nightcafe","runway","sora","bing image creator",
-    "trainedalgorithmicmedia","compositewithtrainedalgorithmicmedia","generative ai",
-    "made with google ai","ai generated","ai-generated"
+    "trainedalgorithmicmedia","compositewithtrainedalgorithmicmedia",
+    "midjourney","dall-e","dall·e","dalle","stable diffusion","comfyui","automatic1111",
+    "invokeai","adobe firefly","firefly","sdxl","ideogram","bing image creator",
+    "made with google ai","ai generated","ai-generated","generative fill","synthid",
+    "imagen 3","imagen 4","grok imagine","flux.1","sora"
   ];
   var EDIT_HINTS = ["photoshop","lightroom","snapseed","gimp","picsart","canva","pixlr","affinity photo","facetune"];
 
+  // strip long base64 runs (embedded thumbnails) so random letters can't fake a match
+  function softText(s){
+    return (s||"").replace(/[A-Za-z0-9+\/]{28,}={0,2}/g," ").replace(/[\u0000-\u001f]+/g," ").replace(/\s+/g," ");
+  }
+  function wordHit(low, h){
+    var esc=h.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+    try{ return new RegExp("(^|[^a-z0-9])"+esc+"([^a-z0-9]|$)").test(low); }catch(e){ return low.indexOf(h)!==-1; }
+  }
   function findHints(text){
-    var low=(text||"").toLowerCase(), hit=[];
-    for(var i=0;i<AI_HINTS.length;i++){ if(low.indexOf(AI_HINTS[i])!==-1) hit.push(AI_HINTS[i]); }
+    var low=softText(text).toLowerCase(), hit=[];
+    for(var i=0;i<AI_HINTS.length;i++){ if(wordHit(low,AI_HINTS[i])) hit.push(AI_HINTS[i]); }
     return hit;
   }
   function findEdits(text){
-    var low=(text||"").toLowerCase(), hit=[];
-    for(var i=0;i<EDIT_HINTS.length;i++){ if(low.indexOf(EDIT_HINTS[i])!==-1) hit.push(EDIT_HINTS[i]); }
+    var low=softText(text).toLowerCase(), hit=[];
+    for(var i=0;i<EDIT_HINTS.length;i++){ if(wordHit(low,EDIT_HINTS[i])) hit.push(EDIT_HINTS[i]); }
     return hit;
   }
 
@@ -349,7 +357,10 @@
     if(tag){ var t=document.createElement("span"); t.className="tag "+(tag.cls||""); t.textContent=tag.text; vv.appendChild(t); }
     d.appendChild(kk); d.appendChild(vv); return d;
   }
-  function kb(n){ return Math.round(n/1024)+" كيلوبايت"; }
+  function kb(n){
+    if(n>=1024*1024) return (n/1048576).toFixed(1)+" ميجا";
+    return Math.round(n/1024)+" كيلوبايت";
+  }
 
   function renderMeta(m){
     metaRows.innerHTML="";
@@ -357,7 +368,8 @@
     if(m.heic){
       metaRows.appendChild(row("بيانات الكاميرا", "صيغة HEIC — مش بنقرا بياناتها في النسخة دي", {text:"محدود", cls:"warn"}));
     } else if(m.hasExif){
-      var cam=[m.exif.make, m.exif.model].filter(Boolean).join(" ").trim();
+      var mk=(m.exif.make||"").trim(), md=(m.exif.model||"").trim();
+      var cam = md && mk && md.toLowerCase().indexOf(mk.toLowerCase())===0 ? md : [mk,md].filter(Boolean).join(" ").trim();
       metaRows.appendChild(row("بيانات الكاميرا", cam || "موجودة (بدون اسم كاميرا)", {text:"موجودة", cls:"good"}));
       if(m.exif.software) metaRows.appendChild(row("البرنامج", m.exif.software));
       if(m.exif.dt) metaRows.appendChild(row("تاريخ التصوير", m.exif.dt.replace(/^(\d{4}):(\d{2}):(\d{2})/,"$1-$2-$3")));
@@ -368,7 +380,7 @@
 
     var c2pa = m.hasC2PA || m.c2paInBytes;
     metaRows.appendChild(row("توقيع C2PA", c2pa ? "موجود جوه الملف" : "مش موجود",
-      c2pa ? {text:"موجود", cls:"good"} : {text:"مش موجود", cls:"warn"}));
+      c2pa ? {text:"موجود", cls:"good"} : null));
 
     if(m.aiHints.length){
       metaRows.appendChild(row("إشارات توليد", "لقينا: "+m.aiHints.slice(0,4).join(" · "), {text:"مهم", cls:"bad"}));
@@ -393,19 +405,16 @@
 
   /* ---------- model ---------- */
   var modelPromise=null;
-  function loadLib(){
-    return new Promise(function(res,rej){
-      if(window.transformers) return res();
-      var s=document.createElement("script");
-      s.src=LIB; s.onload=function(){ res(); }; s.onerror=function(){ rej(new Error("مكتبة الموديل مش راضية تتحمل")); };
-      document.head.appendChild(s);
-    });
+  var TF=null;
+  async function loadLib(){
+    if(TF) return TF;
+    TF=await import(LIB);
+    return TF;
   }
   function getModel(){
     if(modelPromise) return modelPromise;
     modelPromise=(async function(){
-      await loadLib();
-      var T=window.transformers;
+      var T=await loadLib();
       T.env.allowLocalModels=false;
       T.env.useBrowserCache=true;
       try{ T.env.backends.onnx.wasm.numThreads=1; }catch(e){}
@@ -525,7 +534,7 @@
     try{
       var model=await getModel();
       var data=preprocess(img);
-      var T=window.transformers;
+      var T=TF;
       var input=new T.Tensor("float32", data, [1,3,384,384]);
       var res=await model({pixel_values:input});
       var logits=(res.logits||res).data;
