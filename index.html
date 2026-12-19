@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="ar-EG" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1116">
+<meta name="description" content="أداة تقرا بيانات الصورة وتشغّل موديل صغير جوه المتصفح، وتديك نسبة احتمال إنها متولدة بالذكاء الاصطناعي. نسبة مش حكم.">
+<title>الصورة دي من AI؟</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0e1116; --card:#161b22; --card2:#1c222b; --line:#2a313b;
+    --txt:#e8edf3; --dim:#9aa6b4; --accent:#4ea1ff; --warn:#f0a33c;
+    --bad:#ff6b6b; --good:#49c48b; --mid:#f0c94a;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--txt);
+    font-family:"Cairo","Segoe UI",Tahoma,system-ui,-apple-system,sans-serif;
+    font-size:16px;line-height:1.7;-webkit-text-size-adjust:100%}
+  body{padding:18px 14px calc(28px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto}
+  h1{font-size:1.55rem;margin:6px 0 4px;font-weight:700;letter-spacing:0}
+  .sub{color:var(--dim);font-size:.93rem;margin:0 0 18px}
+  .drop{border:2px dashed var(--line);border-radius:18px;padding:26px 16px;text-align:center;
+    background:var(--card);transition:.18s;cursor:pointer}
+  .drop.over{border-color:var(--accent);background:var(--card2)}
+  .drop .icon{font-size:2rem;line-height:1;margin-bottom:8px;opacity:.85}
+  button{font-family:inherit;font-size:1rem;border:0;border-radius:14px;padding:14px 20px;
+    background:var(--accent);color:#04121f;font-weight:700;cursor:pointer;width:100%;
+    -webkit-tap-highlight-color:transparent}
+  button:active{transform:scale(.99)}
+  button.ghost{background:transparent;color:var(--txt);border:1px solid var(--line);font-weight:600}
+  button:disabled{opacity:.55}
+  .hint{color:var(--dim);font-size:.85rem;margin:10px 0 0}
+  .preview{margin:16px 0 0;border-radius:16px;overflow:hidden;background:#000;
+    max-height:38vh;display:flex;align-items:center;justify-content:center}
+  .preview img{max-width:100%;max-height:38vh;display:block;object-fit:contain}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;
+    padding:16px;margin-top:14px}
+  .card h2{font-size:.95rem;margin:0 0 10px;color:var(--dim);font-weight:600}
+  .row{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:.92rem}
+  .row:last-child{border-bottom:0}
+  .row .k{color:var(--dim);min-width:96px;flex:0 0 auto}
+  .row .v{flex:1;word-break:break-word}
+  .tag{display:inline-block;font-size:.78rem;padding:2px 9px;border-radius:999px;
+    background:rgba(78,161,255,.14);color:var(--accent);margin-inline-start:6px}
+  .tag.warn{background:rgba(240,163,60,.15);color:var(--warn)}
+  .tag.bad{background:rgba(255,107,107,.15);color:var(--bad)}
+  .tag.good{background:rgba(73,196,139,.15);color:var(--good)}
+  .score{display:flex;align-items:baseline;gap:10px;margin:2px 0 8px}
+  .score .num{font-size:2.4rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+  .score .lab{color:var(--dim);font-size:.88rem}
+  .bar{height:8px;border-radius:999px;background:#0a0d12;overflow:hidden;margin:10px 0 6px}
+  .bar > i{display:block;height:100%;width:0;border-radius:999px;transition:width .5s ease}
+  .concl{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);
+    border-radius:16px;padding:16px;margin-top:14px;font-size:1.02rem;line-height:1.85}
+  .concl .lead{display:block;font-weight:700;margin-bottom:6px;font-size:.95rem}
+  .warnbox{border-color:rgba(240,163,60,.35);background:rgba(240,163,60,.07)}
+  .warnbox .lead{color:var(--warn)}
+  .prog{height:6px;border-radius:999px;background:#0a0d12;overflow:hidden;margin-top:10px}
+  .prog > i{display:block;height:100%;width:0;background:var(--accent);transition:width .25s}
+  .status{font-size:.86rem;color:var(--dim);margin-top:8px;min-height:1.4em}
+  details{margin-top:16px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 16px}
+  summary{cursor:pointer;font-size:.92rem;font-weight:600;color:var(--dim)}
+  details ul{margin:10px 0 0;padding-inline-start:18px;color:var(--dim);font-size:.88rem}
+  details li{margin-bottom:7px}
+  .foot{color:var(--dim);font-size:.8rem;text-align:center;margin-top:18px;line-height:1.7}
+  .cta{display:flex;gap:10px;margin-top:14px}
+  .cta a{flex:1;text-decoration:none}
+  a.synth{display:block;text-align:center;padding:13px 14px;border-radius:14px;
+    border:1px solid var(--line);color:var(--txt);font-weight:600;font-size:.95rem;background:var(--card)}
+  [hidden]{display:none !important}
+</style>
+</head>
+<body>
+
+<h1>الصورة دي من AI؟</h1>
+<p class="sub">بنقرا اللي مكتوب جوه الملف، وبنشغّل موديل صغير جوه موبايلك. النتيجة نسبة احتمال، مش حكم.</p>
+
+<div class="drop" id="drop">
+  <div class="icon">🖼️</div>
+  <button id="pick">اختار صورة من الموبايل</button>
+  <p class="hint">أو الزقها هنا (نسخ ← لصق) أو اسحبها على الصفحة</p>
+  <input type="file" id="file" accept="image/*" hidden>
+</div>
+
+<div id="previewWrap" class="preview" hidden><img id="thumb" alt="الصورة اللي اخترتها"></div>
+
+<section id="out" hidden>
+  <div class="card" id="metaCard">
+    <h2>١ · اللي بيقوله الملف</h2>
+    <div id="metaRows"></div>
+  </div>
+
+  <div class="card" id="modelCard">
+    <h2>٢ · الموديل (شغال جوه المتصفح)</h2>
+    <div class="score">
+      <span class="num" id="pct">—</span>
+      <span class="lab" id="pctLab">احتمال إنها متولدة بالذكاء الاصطناعي</span>
+    </div>
+    <div class="bar"><i id="barFill"></i></div>
+    <div class="status" id="mstatus">جاهز.</div>
+    <div class="prog" id="progWrap" hidden><i id="progFill"></i></div>
+  </div>
+
+  <div class="concl" id="concl">
+    <span class="lead">٣ · الخلاصة</span>
+    <span id="conclText">…</span>
+  </div>
+
+  <div class="cta">
+    <a class="synth" href="https://synthid.com" target="_blank" rel="noopener">افحص علامة SynthID (جوجل)</a>
+  </div>
+  <div class="cta">
+    <button class="ghost" id="again">جرّب صورة تانية</button>
+  </div>
+</section>
+
+<details>
+  <summary>الأداة دي بتجيب إيه ومش بتجيب إيه؟</summary>
+  <ul>
+    <li><b>بتجيب:</b> أي توقيع رقمي (C2PA) أو بيانات كاميرا أو برنامج تعديل مكتوب جوه الملف. لو فيه علامة واضحة إن الصورة متولدة، دي أقوى إشارة ممكن تلاقيها.</li>
+    <li><b>مش بتجيب:</b> مفيش أداة تقدر تضمن إن كل صورة AI هتتكشف. الصور اللي بتتشال بياناتها (واتساب، سكرين شوت، إعادة حفظ) بتفلت من الميتاداتا.</li>
+    <li>الموديل بيغلط في الاتجاهين، وأي رقم دقة بتشوفه على النت مش بيتكرر على صور السوشيال.</li>
+    <li>الصورة مش بتترفع على أي سيرفر، كل حاجة بتحصل جوه متصفحك.</li>
+  </ul>
+</details>
+
+<p class="foot">نسبة + سبب، مش حكم نهائي. القرار في الآخر ليك.</p>
+
+<script>
+(function(){
+  "use strict";
+  var MODEL = "buildborderless/CommunityForensics-DeepfakeDet-ViT";
+  var LIB = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.5/dist/transformers.min.js";
+
+  var $ = function(id){ return document.getElementById(id); };
+  var drop=$("drop"), fileInput=$("file"), pickBtn=$("pick"), thumb=$("thumb"),
+      previewWrap=$("previewWrap"), out=$("out"), metaRows=$("metaRows"),
+      pct=$("pct"), barFill=$("barFill"), mstatus=$("mstatus"),
+      progWrap=$("progWrap"), progFill=$("progFill"), concl=$("concl"),
+      conclText=$("conclText"), again=$("again");
+
+  /* ---------- helpers ---------- */
+  function u16(b,o){ return (b[o]<<8)|b[o+1]; }
+  function u32(b,o){ return (((b[o]<<24)|(b[o+1]<<16)|(b[o+2]<<8)|b[o+3])>>>0); }
+  var TD=new TextDecoder("latin1");
+  function latin1(b,s,e){ return TD.decode(b.subarray(s, Math.min(e,b.length))); }
+  function has(s,needle){ return s && s.toLowerCase().indexOf(needle.toLowerCase())!==-1; }
+
+  /* ---------- EXIF / TIFF ---------- */
+  function parseTIFF(b, base){
+    try{
+      if(base+8>b.length) return null;
+      var le = b[base]===0x49 && b[base+1]===0x49;
+      var be = b[base]===0x4D && b[base+1]===0x4D;
+      if(!le && !be) return null;
+      function r16(o){ return le ? (b[o]|(b[o+1]<<8)) : ((b[o]<<8)|b[o+1]); }
+      function r32(o){ return le ? (((b[o])|(b[o+1]<<8)|(b[o+2]<<16)|(b[o+3]<<24))>>>0)
+                                : (((b[o]<<24)|(b[o+1]<<16)|(b[o+2]<<8)|b[o+3])>>>0); }
+      if(r16(base+2)!==42) return null;
+      var tags={}, exifOff=null, gps=false;
+      function readIFD(off, into){
+        if(off<0 || off+2>b.length) return;
+        var n=r16(off); if(n>600) n=600;
+        for(var i=0;i<n;i++){
+          var e=off+2+i*12; if(e+12>b.length) break;
+          var tag=r16(e), type=r16(e+2), cnt=r32(e+4);
+          if(cnt>100000) continue;
+          var unit={1:1,2:1,3:2,4:4,5:8,6:1,7:1,8:2,9:4,10:8,11:4,12:8}[type]||1;
+          var size=cnt*unit;
+          var vo = size>4 ? base+r32(e+8) : e+8;
+          if(vo<0 || vo>b.length) continue;
+          var val=null;
+          if(type===2){
+            var s="",k; for(k=0;k<cnt && vo+k<b.length;k++){ var c=b[vo+k]; if(c===0) break; s+=String.fromCharCode(c); }
+            val=s;
+          } else if(type===3){ val=r16(vo); }
+          else if(type===4){ val=r32(vo); }
+          else if(type===9){ val=r32(vo); }
+          if(val!==null) into[tag]=val;
+          if(tag===0x8769 && typeof val==="number") exifOff=base+val;
+          if(tag===0x8825) gps=true;
+        }
+      }
+      readIFD(base+r32(base+4), tags);
+      var ex={};
+      if(exifOff) readIFD(exifOff, ex);
+      return {
+        make: tags[0x010F]||"", model: tags[0x0110]||"", software: tags[0x0131]||"",
+        artist: tags[0x013B]||"", dt: tags[0x0132]||ex[0x9003]||"",
+        orientation: tags[0x0112]||null, gps: gps, exifIfd: !!exifOff
+      };
+    }catch(e){ return null; }
+  }
+
+  /* ---------- JPEG ---------- */
+  function parseJPEG(buf){
+    var b=new Uint8Array(buf), o=2, r={exif:null,xmp:"",c2pa:false,iptc:false};
+    while(o+4<b.length){
+      if(b[o]!==0xFF){ o++; continue; }
+      var m=b[o+1];
+      if(m===0xFF){ o++; continue; }
+      if(m===0xD8 || m===0x01 || (m>=0xD0 && m<=0xD7)){ o+=2; continue; }
+      if(m===0xDA) break;
+      var len=u16(b,o+2); if(len<2) break;
+      var s=o+4, e=Math.min(o+2+len, b.length);
+      if(m===0xE1){
+        var sig=latin1(b,s,Math.min(s+32,e));
+        if(sig.indexOf("Exif")===0) r.exif=parseTIFF(b,s+6);
+        else if(sig.indexOf("ns.adobe.com/xap")!==-1) r.xmp=latin1(b,s,e);
+      } else if(m===0xEB){
+        var j=latin1(b,s,e);
+        if(j.indexOf("c2pa")!==-1 || j.indexOf("jumb")!==-1) r.c2pa=true;
+      } else if(m===0xED){ r.iptc=true; }
+      o=e;
+    }
+    return r;
+  }
+
+  /* ---------- PNG ---------- */
+  async function parsePNG(buf){
+    var b=new Uint8Array(buf), o=8, r={texts:[],c2pa:false,exif:null,xmp:""};
+    while(o+8<=b.length){
+      var len=u32(b,o), type=latin1(b,o+4,o+8);
+      var ds=o+8, de=Math.min(ds+len,b.length);
+      if(type==="tEXt"){
+        var t=latin1(b,ds,de), i=t.indexOf("\u0000");
+        if(i>0) r.texts.push([t.slice(0,i), t.slice(i+1)]);
+      } else if(type==="iTXt"){
+        var t2=latin1(b,ds,de);
+        if(has(t2,"c2pa")||has(t2,"xmlns")) r.xmp+=t2;
+        r.texts.push(["iTXt", t2.slice(0,3000)]);
+      } else if(type==="zTXt"){
+        try{
+          var zt=latin1(b,ds,de), zi=zt.indexOf("\u0000");
+          var key=zt.slice(0,zi);
+          var raw=new Uint8Array(buf.slice(ds+zi+2, de));
+          var ds2=new DecompressionStream("deflate");
+          var dec=await new Response(new Blob([raw]).stream().pipeThrough(ds2)).text();
+          r.texts.push([key, dec.slice(0,3000)]);
+        }catch(e){}
+      } else if(type==="eXIf"){ r.exif=parseTIFF(b,ds); }
+      else if(type==="caBX"){ r.c2pa=true; }
+      if(type==="IEND") break;
+      o=de+4;
+    }
+    return r;
+  }
+
+  /* ---------- WebP ---------- */
+  function parseWebP(buf){
+    var b=new Uint8Array(buf), o=12, r={exif:null,xmp:"",c2pa:false};
+    while(o+8<=b.length){
+      var cc=latin1(b,o,o+4), len=(b[o+4]|(b[o+5]<<8)|(b[o+6]<<16)|(b[o+7]<<24))>>>0;
+      var ds=o+8, de=Math.min(ds+len,b.length);
+      if(cc==="EXIF"){ var off=ds; if(latin1(b,ds,ds+4).indexOf("Exif")===0) off=ds+6; r.exif=parseTIFF(b,off); }
+      else if(cc==="XMP "){ r.xmp=latin1(b,ds,de); }
+      o=de+(len&1);
+    }
+    return r;
+  }
+
+  /* ---------- known signatures ---------- */
+  var AI_HINTS = [
+    "midjourney","dall-e","dall·e","dalle","stable diffusion","stable-diffusion","comfyui",
+    "automatic1111","a1111","invokeai","firefly","adobe firefly","imagen","gemini","grok",
+    "ideogram","flux","sdxl","leonardo.ai","nightcafe","runway","sora","bing image creator",
+    "trainedalgorithmicmedia","compositewithtrainedalgorithmicmedia","generative ai",
+    "made with google ai","ai generated","ai-generated"
+  ];
+  var EDIT_HINTS = ["photoshop","lightroom","snapseed","gimp","picsart","canva","pixlr","affinity photo","facetune"];
+
+  function findHints(text){
+    var low=(text||"").toLowerCase(), hit=[];
+    for(var i=0;i<AI_HINTS.length;i++){ if(low.indexOf(AI_HINTS[i])!==-1) hit.push(AI_HINTS[i]); }
+    return hit;
+  }
+  function findEdits(text){
+    var low=(text||"").toLowerCase(), hit=[];
+    for(var i=0;i<EDIT_HINTS.length;i++){ if(low.indexOf(EDIT_HINTS[i])!==-1) hit.push(EDIT_HINTS[i]); }
+    return hit;
+  }
+
+  var SCREEN_DIMS = [[1080,2400],[1080,2340],[1080,2316],[1080,2160],[1080,1920],[720,1600],
+    [720,1520],[720,1280],[1440,3200],[1440,3120],[1440,3040],[1170,2532],[1284,2778],
+    [1290,2796],[1125,2436],[828,1792],[1242,2688],[1600,2560],[2560,1600],[2400,1080],
+    [2340,1080],[1920,1080],[2532,1170],[2796,1290],[3200,1440],[1600,720],[1520,720]];
+  function looksLikeScreen(w,h,name){
+    if(name && /screenshot|screen[\s_-]?shot|لقطة|سكرين/i.test(name)) return true;
+    for(var i=0;i<SCREEN_DIMS.length;i++){
+      if(SCREEN_DIMS[i][0]===w && SCREEN_DIMS[i][1]===h) return true;
+      if(Math.abs(SCREEN_DIMS[i][0]-w)<=2 && Math.abs(SCREEN_DIMS[i][1]-h)<=2) return true;
+    }
+    var r=Math.max(w,h)/Math.min(w,h);
+    if(r>1.75 && r<2.35 && (Math.min(w,h)===720||Math.min(w,h)===1080||Math.min(w,h)===1440)) return true;
+    return false;
+  }
+
+  /* ---------- metadata analysis ---------- */
+  async function analyseFile(file, buf, w, h){
+    var b=new Uint8Array(buf);
+    var head=latin1(b,0,Math.min(16,b.length));
+    var res={
+      format:"غير معروف", width:w, height:h, bytes:file.size, name:file.name||"",
+      exif:null, hasC2PA:false, xmp:"", pngTexts:[], c2paInBytes:false, heic:false
+    };
+
+    if(b[0]===0xFF && b[1]===0xD8){ res.format="JPEG"; var j=parseJPEG(buf);
+      res.exif=j.exif; res.xmp=j.xmp||""; res.hasC2PA=j.c2pa; res.iptc=j.iptc; }
+    else if(b[0]===0x89 && b[1]===0x50){ res.format="PNG"; var p=await parsePNG(buf);
+      res.exif=p.exif; res.xmp=p.xmp||""; res.hasC2PA=p.c2pa; res.pngTexts=p.texts; }
+    else if(head.indexOf("RIFF")===0 && latin1(b,8,12)==="WEBP"){ res.format="WebP"; var wp=parseWebP(buf);
+      res.exif=wp.exif; res.xmp=wp.xmp||""; res.hasC2PA=wp.c2pa; }
+    else if(head.indexOf("ftyp")!==-1){ res.format="HEIC/AVIF"; res.heic=true; }
+    else if(head.indexOf("GIF8")===0){ res.format="GIF"; }
+    else if(head.indexOf("BM")===0){ res.format="BMP"; }
+
+    // broad byte scan for C2PA / generation markers in the first 3MB
+    var scanLen=Math.min(b.length, 3*1024*1024);
+    var scan=latin1(b,0,scanLen);
+    if(has(scan,"c2pa") || has(scan,"jumbf") || has(scan,"contentcredentials")) res.c2paInBytes=true;
+
+    var allText=[res.xmp];
+    for(var i=0;i<res.pngTexts.length;i++) allText.push(res.pngTexts[i][0]+" "+res.pngTexts[i][1]);
+    if(res.exif){ allText.push(res.exif.make+" "+res.exif.model+" "+res.exif.software+" "+res.exif.artist); }
+    var blob=allText.join(" \n ");
+
+    res.aiHints=findHints(blob);
+    res.editHints=findEdits(blob);
+    // also scan raw head for generation keywords (covers odd containers)
+    var rawHead=has(scan,"trainedAlgorithmicMedia") ? ["trainedAlgorithmicMedia"] : [];
+    res.aiHints=res.aiHints.concat(rawHead.filter(function(x){ return res.aiHints.indexOf(x)===-1; }));
+
+    res.hasExif = !!(res.exif && (res.exif.make||res.exif.model||res.exif.software||res.exif.dt));
+    res.hasAnyMeta = res.hasExif || !!res.hasC2PA || !!res.c2paInBytes || !!res.xmp ||
+                     res.pngTexts.length>0 || !!(res.exif && res.exif.gps);
+    res.screenshot = looksLikeScreen(w,h,res.name);
+    res.wasResaved = !res.hasAnyMeta;
+    return res;
+  }
+
+  /* ---------- rendering ---------- */
+  function row(k, v, tag){
+    var d=document.createElement("div"); d.className="row";
+    var kk=document.createElement("div"); kk.className="k"; kk.textContent=k;
+    var vv=document.createElement("div"); vv.className="v"; vv.textContent=v;
+    if(tag){ var t=document.createElement("span"); t.className="tag "+(tag.cls||""); t.textContent=tag.text; vv.appendChild(t); }
+    d.appendChild(kk); d.appendChild(vv); return d;
+  }
+  function kb(n){ return Math.round(n/1024)+" كيلوبايت"; }
+
+  function renderMeta(m){
+    metaRows.innerHTML="";
+    metaRows.appendChild(row("الصيغة", m.format+" · "+m.width+"×"+m.height+" · "+kb(m.bytes)));
+    if(m.heic){
+      metaRows.appendChild(row("بيانات الكاميرا", "صيغة HEIC — مش بنقرا بياناتها في النسخة دي", {text:"محدود", cls:"warn"}));
+    } else if(m.hasExif){
+      var cam=[m.exif.make, m.exif.model].filter(Boolean).join(" ").trim();
+      metaRows.appendChild(row("بيانات الكاميرا", cam || "موجودة (بدون اسم كاميرا)", {text:"موجودة", cls:"good"}));
+      if(m.exif.software) metaRows.appendChild(row("البرنامج", m.exif.software));
+      if(m.exif.dt) metaRows.appendChild(row("تاريخ التصوير", m.exif.dt.replace(/^(\d{4}):(\d{2}):(\d{2})/,"$1-$2-$3")));
+      if(m.exif.gps) metaRows.appendChild(row("الموقع", "فيه إحداثيات GPS جوه الملف"));
+    } else {
+      metaRows.appendChild(row("بيانات الكاميرا", "مفيش خالص", {text:"مشالة", cls:"warn"}));
+    }
+
+    var c2pa = m.hasC2PA || m.c2paInBytes;
+    metaRows.appendChild(row("توقيع C2PA", c2pa ? "موجود جوه الملف" : "مش موجود",
+      c2pa ? {text:"موجود", cls:"good"} : {text:"مش موجود", cls:"warn"}));
+
+    if(m.aiHints.length){
+      metaRows.appendChild(row("إشارات توليد", "لقينا: "+m.aiHints.slice(0,4).join(" · "), {text:"مهم", cls:"bad"}));
+    } else {
+      metaRows.appendChild(row("إشارات توليد", "مفيش كلمة بتقول إن الصورة متولدة"));
+    }
+
+    if(m.editHints.length){
+      metaRows.appendChild(row("تعديل", "عدّت على: "+m.editHints.slice(0,3).join(" · "), {text:"معدّلة", cls:"warn"}));
+    }
+    if(m.pngTexts && m.pngTexts.length){
+      var keys=m.pngTexts.map(function(x){return x[0];}).slice(0,4).join(" · ");
+      metaRows.appendChild(row("نصوص جوه الملف", keys, {text:"مهم", cls:"warn"}));
+    }
+    if(m.screenshot && !m.hasExif){
+      metaRows.appendChild(row("نوع الملف", "شكلها سكرين شوت (مقاس شاشة ومفيش بيانات كاميرا)", {text:"سكرين شوت؟", cls:"warn"}));
+    }
+    if(m.wasResaved && !m.screenshot){
+      metaRows.appendChild(row("حالة الميتاداتا", "اتشالت بالكامل — الملف اتحفظ من جديد أو عدى على واتساب/سوشيال"));
+    }
+  }
+
+  /* ---------- model ---------- */
+  var modelPromise=null;
+  function loadLib(){
+    return new Promise(function(res,rej){
+      if(window.transformers) return res();
+      var s=document.createElement("script");
+      s.src=LIB; s.onload=function(){ res(); }; s.onerror=function(){ rej(new Error("مكتبة الموديل مش راضية تتحمل")); };
+      document.head.appendChild(s);
+    });
+  }
+  function getModel(){
+    if(modelPromise) return modelPromise;
+    modelPromise=(async function(){
+      await loadLib();
+      var T=window.transformers;
+      T.env.allowLocalModels=false;
+      T.env.useBrowserCache=true;
+      try{ T.env.backends.onnx.wasm.numThreads=1; }catch(e){}
+      return await T.AutoModelForImageClassification.from_pretrained(MODEL, {
+        dtype:"q8", device:"wasm",
+        progress_callback:function(p){
+          if(p && p.status==="progress" && p.total){
+            var pc=Math.round(p.loaded/p.total*100);
+            progWrap.hidden=false; progFill.style.width=pc+"%";
+            mstatus.textContent="بنحمّل الموديل ("+pc+"%) — مرة واحدة بس، وبعدها بيبقى محفوظ.";
+          } else if(p && p.status==="done"){
+            mstatus.textContent="الموديل اتحمّل، بنحسب…";
+          }
+        }
+      });
+    })();
+    modelPromise.catch(function(){ modelPromise=null; });
+    return modelPromise;
+  }
+
+  function preprocess(img){
+    var W=img.naturalWidth||img.width, H=img.naturalHeight||img.height;
+    var scale=440/Math.min(W,H);
+    var sw=Math.max(1,Math.round(W*scale)), sh=Math.max(1,Math.round(H*scale));
+    var c1=document.createElement("canvas"); c1.width=sw; c1.height=sh;
+    var x1=c1.getContext("2d"); x1.imageSmoothingQuality="high";
+    x1.drawImage(img,0,0,sw,sh);
+    var cx=Math.floor((sw-384)/2), cy=Math.floor((sh-384)/2);
+    var c2=document.createElement("canvas"); c2.width=384; c2.height=384;
+    var x2=c2.getContext("2d"); x2.imageSmoothingQuality="high";
+    x2.drawImage(c1,cx,cy,384,384,0,0,384,384);
+    var px=x2.getImageData(0,0,384,384).data;
+    var n=384*384, data=new Float32Array(3*n);
+    var mean=[0.48145466,0.4578275,0.40821073], std=[0.26862954,0.26130258,0.27577711];
+    for(var i=0;i<n;i++){
+      data[i]        = ((px[i*4]  /255)-mean[0])/std[0];
+      data[n+i]      = ((px[i*4+1]/255)-mean[1])/std[1];
+      data[2*n+i]    = ((px[i*4+2]/255)-mean[2])/std[2];
+    }
+    return data;
+  }
+
+  /* ---------- wording ---------- */
+  function band(p){
+    if(p>=0.90) return {key:"veryhigh", tone:"var(--bad)",  short:"احتمال قوي جدًا"};
+    if(p>=0.70) return {key:"high",     tone:"var(--warn)", short:"احتمال كبير"};
+    if(p>=0.55) return {key:"lean",     tone:"var(--mid)",  short:"فيه مؤشر"};
+    if(p>=0.45) return {key:"unsure",   tone:"var(--dim)",  short:"مش قادر يحدد"};
+    if(p>=0.25) return {key:"low",      tone:"var(--good)", short:"غالبًا صورة عادية"};
+    return {key:"verylow", tone:"var(--good)", short:"المؤشرات بتقول صورة عادية"};
+  }
+
+  function sentence(m, p, bd){
+    var pc=Math.round(p*100);
+    var metaAI = m.aiHints.length>0;
+    var c2pa = m.hasC2PA || m.c2paInBytes;
+
+    if(metaAI || c2pa){
+      var what = c2pa ? "توقيع C2PA" : "بيانات الملف";
+      return "الملف نفسه فيه "+what+" بيقول إن الصورة متولدة بأداة AI، والموديل متفق بنسبة "+pc+"٪، فده أقوى دليل ممكن تلاقيه.";
+    }
+    if(m.screenshot){
+      return "دي سكرين شوت أو اتحفظت من جديد فبياناتها اتشالت، والموديل شايف احتمال "+pc+"٪ — نسبة على البكسلات بس، مش دليل.";
+    }
+    if(m.hasExif && (p<0.45)){
+      return "الملف فيه بيانات كاميرا ("+(m.exif.model||m.exif.make||"موجودة")+")، والموديل شايف احتمال "+pc+"٪، فالأقرب إنها صورة عادية.";
+    }
+    if(m.hasExif && p>=0.70){
+      return "بيانات الكاميرا موجودة بس الموديل شايف احتمال "+pc+"٪، وده بيحصل مع صور معدّلة أو متولدة جوه تطبيق.";
+    }
+    if(!m.hasAnyMeta){
+      return "الميتاداتا اتشالت بالكامل (إعادة حفظ أو واتساب)، والموديل شايف احتمال "+pc+"٪ — ده مؤشر من الصورة نفسها، مش حكم.";
+    }
+    if(bd.key==="unsure"){
+      return "الموديل مش قادر يفصل (احتمال "+pc+"٪) والميتاداتا مافيهاش حاجة واضحة، فالنتيجة «مش عارف».";
+    }
+    return "الموديل شايف احتمال "+pc+"٪ إنها متولدة، والميتاداتا مافيهاش إشارة قاطعة، فالنتيجة مؤشر مش دليل.";
+  }
+
+  /* ---------- main flow ---------- */
+  var busy=false;
+  async function handleFile(file){
+    if(!file || busy) return;
+    if(!file.type || file.type.indexOf("image/")!==-1 || /\.(jpe?g|png|webp|heic|heif|gif|bmp)$/i.test(file.name||"")){} else {
+      mstatus.textContent="الملف ده مش صورة."; return;
+    }
+    busy=true;
+    out.hidden=false;
+    metaRows.innerHTML="";
+    pct.textContent="—"; barFill.style.width="0";
+    mstatus.textContent="بنقرا الملف…";
+    progWrap.hidden=true;
+    conclText.textContent="…";
+
+    var buf=await file.arrayBuffer();
+    var url=URL.createObjectURL(file);
+    thumb.src=url;
+    previewWrap.hidden=false;
+
+    var img=new Image();
+    var loaded=new Promise(function(res){ img.onload=res; img.onerror=res; });
+    img.src=url; await loaded;
+    var w=img.naturalWidth||0, h=img.naturalHeight||0;
+
+    var m=await analyseFile(file, buf, w, h);
+    renderMeta(m);
+
+    if(!w || !h){
+      mstatus.textContent="المتصفح ماقدرش يفتح الصورة دي.";
+      concl.className="concl warnbox";
+      conclText.textContent="المتصفح مش قادر يفك صيغة الصورة دي (شائعة مع HEIC من الآيفون). حوّلها لـ JPG وجرب تاني — الميتاداتا اللي فوق اتقرت من الملف نفسه.";
+      busy=false; return;
+    }
+
+    mstatus.textContent="بنشغّل الموديل… أول مرة بيحمّل ٢٢ ميجا.";
+    var t0=performance.now();
+    try{
+      var model=await getModel();
+      var data=preprocess(img);
+      var T=window.transformers;
+      var input=new T.Tensor("float32", data, [1,3,384,384]);
+      var res=await model({pixel_values:input});
+      var logits=(res.logits||res).data;
+      var p=1/(1+Math.exp(-logits[0]));
+      var secs=((performance.now()-t0)/1000).toFixed(1);
+      var bd=band(p);
+      pct.textContent=Math.round(p*100)+"%";
+      pct.style.color=bd.tone;
+      barFill.style.width=Math.max(2,Math.round(p*100))+"%";
+      barFill.style.background=bd.tone;
+      mstatus.textContent=bd.short+" · الحساب خد "+secs+" ثانية على الجهاز.";
+      progWrap.hidden=true;
+      conclText.textContent=sentence(m,p,bd);
+      concl.className="concl";
+    }catch(e){
+      pct.textContent="—";
+      mstatus.textContent="الموديل ماقدرش يشتغل على الجهاز ده.";
+      progWrap.hidden=true;
+      concl.className="concl warnbox";
+      conclText.textContent="بيانات الملف اتقرت فوق، لكن الموديل ماقدرش يتحمّل على الجهاز ده. جرّب تشغّل الصفحة على واي فاي وأعد المحاولة.";
+      console.error(e);
+    }
+    busy=false;
+  }
+
+  pickBtn.addEventListener("click", function(e){ e.stopPropagation(); fileInput.click(); });
+  drop.addEventListener("click", function(){ fileInput.click(); });
+  fileInput.addEventListener("change", function(){ if(fileInput.files[0]) handleFile(fileInput.files[0]); });
+
+  ["dragenter","dragover"].forEach(function(ev){
+    drop.addEventListener(ev, function(e){ e.preventDefault(); drop.classList.add("over"); });
+  });
+  ["dragleave","drop"].forEach(function(ev){
+    drop.addEventListener(ev, function(e){ e.preventDefault(); drop.classList.remove("over"); });
+  });
+  drop.addEventListener("drop", function(e){
+    var f=e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if(f) handleFile(f);
+  });
+  document.addEventListener("paste", function(e){
+    if(!e.clipboardData) return;
+    var items=e.clipboardData.items||[];
+    for(var i=0;i<items.length;i++){
+      if(items[i].type && items[i].type.indexOf("image/")===0){
+        var f=items[i].getAsFile(); if(f){ handleFile(f); break; }
+      }
+    }
+  });
+  again.addEventListener("click", function(){
+    out.hidden=true; previewWrap.hidden=true; fileInput.value="";
+    window.scrollTo({top:0,behavior:"smooth"});
+  });
+})();
+</script>
+</body>
+</html>
